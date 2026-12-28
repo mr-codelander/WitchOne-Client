@@ -7,6 +7,8 @@ public final class HudElement {
     public int y;
     public int width;
     public int height;
+    /** False by default: clean, transparent WitchOne HUD. */
+    public boolean background = false;
 
     public HudElement(String id, String title, int x, int y, int width, int height) {
         this.id = id; this.title = title; this.x = x; this.y = y;
