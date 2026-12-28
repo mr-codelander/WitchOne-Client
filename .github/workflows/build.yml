@@ -1,63 +1,303 @@
-name: WitchOne Client v1 Build
+
+name: WitchOne Client V1 Build
 
 on:
-  push:
-    branches: [ main ]
-  pull_request:
-    branches: [ main ]
   workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
 
 permissions:
   contents: read
 
+concurrency:
+  group: witchone-v1-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
+    name: Build WitchOne Client 1.8.9
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 60
+
     steps:
-      - name: Checkout
+
+      # 1. Checkout complete repository
+      - name: Checkout WitchOne Source
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          submodules: recursive
 
-      - name: Restore source archive
-        shell: bash
-        run: |
-          set -euo pipefail
-          cat source-parts/part-*.b64 > /tmp/witchone-source.b64
-          base64 --decode /tmp/witchone-source.b64 > /tmp/witchone-source.zip
-          echo "f9619e650d5246ca71249436f926fc89a4d860e547688575199f4df97c273bc8  /tmp/witchone-source.zip" | sha256sum --check
-          mkdir source
-          unzip -q /tmp/witchone-source.zip -d source
-
-      - name: Set up Java 8
+      # 2. Java 8
+      - name: Setup Java 8
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '8'
-          cache: gradle
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+      # 3. Python
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
         with:
-          gradle-version: '8.7'
+          python-version: '3.11'
 
-      - name: Build client jar
-        run: gradle --no-daemon -p source clean test clientJar
-
-      - name: Verify jar and bundled artwork
+      # 4. Install build tools
+      - name: Install Build Tools
         shell: bash
         run: |
           set -euo pipefail
-          JAR="$(find source/build/libs -maxdepth 1 -name 'witchone-client-*.jar' -print -quit)"
-          test -n "$JAR"
-          jar tf "$JAR" | grep -q '^mixins.witchone.json$'
-          jar tf "$JAR" | grep -q '^assets/witchone/gui/menu-background.jpg$'
-          jar tf "$JAR" | grep -q '^assets/witchone/gui/client-logo.png$'
-          echo "Built: $JAR"
 
-      - name: Upload client artifact
+          sudo apt-get update
+          sudo apt-get install -y unzip zip
+
+          echo "========== JAVA =========="
+          java -version
+          javac -version
+
+          echo "========== PYTHON =========="
+          python --version
+
+          echo "========== MAVEN =========="
+          mvn -version
+
+      # 5. Validate repository source
+      - name: Validate WitchOne Source
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          SOURCE_ROOT="$GITHUB_WORKSPACE"
+
+          echo "Checking WitchOne repository..."
+
+          REQUIRED_FILES=(
+            "tools/apply_overlay.py"
+            "tools/package_version.py"
+            "src/main/java/witchone/bootstrap/Main.java"
+          )
+
+          for file in "${REQUIRED_FILES[@]}"; do
+            if [ ! -f "$SOURCE_ROOT/$file" ]; then
+              echo "::error::Missing source file: $file"
+              exit 1
+            fi
+
+            echo "OK: $file"
+          done
+
+          python -m py_compile \
+            tools/apply_overlay.py \
+            tools/package_version.py
+
+          echo "WitchOne source validation successful."
+
+      # 6. Download Minecraft 1.8.9 base
+      - name: Download Minecraft 1.8.9 Base
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          BASE="$RUNNER_TEMP/mavenmcp"
+
+          git clone --depth 1 \
+            https://github.com/Marcelektro/MavenMCP-1.8.9.git \
+            "$BASE"
+
+          if [ ! -f "$BASE/pom.xml" ]; then
+            echo "::error::MavenMCP pom.xml not found"
+            exit 1
+          fi
+
+          echo "MavenMCP downloaded successfully."
+
+      # 7. Apply WitchOne overlay
+      - name: Apply WitchOne Source
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          python "$GITHUB_WORKSPACE/tools/apply_overlay.py" \
+            --base "$RUNNER_TEMP/mavenmcp" \
+            --project "$GITHUB_WORKSPACE"
+
+          echo "WitchOne overlay applied successfully."
+
+      # 8. Build WitchOne
+      - name: Build WitchOne
+        shell: bash
+        run: |
+          set +e
+
+          cd "$RUNNER_TEMP/mavenmcp"
+
+          echo "========== BUILD ENVIRONMENT =========="
+
+          java -version
+          mvn -version
+
+          echo "========== STARTING MAVEN BUILD =========="
+
+          mvn \
+            --batch-mode \
+            --no-transfer-progress \
+            -Dstyle.color=never \
+            -e \
+            clean package \
+            > "$RUNNER_TEMP/maven-build.log" 2>&1
+
+          RESULT=$?
+
+          echo ""
+          echo "========== MAVEN ERRORS =========="
+
+          grep -n -A 8 -B 5 \
+            -E '\[ERROR\]|BUILD FAILURE|Caused by:|COMPILATION ERROR' \
+            "$RUNNER_TEMP/maven-build.log" \
+            | tail -n 180 || true
+
+          echo ""
+          echo "========== LAST 150 LOG LINES =========="
+
+          tail -n 150 "$RUNNER_TEMP/maven-build.log"
+
+          if [ "$RESULT" -ne 0 ]; then
+            echo "::error::WitchOne Maven build failed with exit code $RESULT"
+            exit "$RESULT"
+          fi
+
+          echo "Maven build completed successfully."
+
+          echo "========== MAVEN JAR OUTPUTS =========="
+
+          find target -maxdepth 2 -type f -name "*.jar" -print
+
+      # 9. Package WitchOne Client
+      - name: Package WitchOne Client
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          BASE="$RUNNER_TEMP/mavenmcp"
+          DIST="$RUNNER_TEMP/mavenmcp/dist"
+
+          echo "========== STARTING PACKAGING =========="
+
+          python "$GITHUB_WORKSPACE/tools/package_version.py" \
+            --base "$BASE" \
+            --out "$DIST"
+
+          echo ""
+          echo "========== PACKAGING OUTPUTS =========="
+
+          if [ ! -d "$DIST" ]; then
+            echo "::error::Dist directory was not created"
+            exit 1
+          fi
+
+          find "$DIST" -maxdepth 4 -type f -print
+
+          echo "WitchOne packaging completed."
+
+      # 10. Verify final files
+      - name: Verify WitchOne Build
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          DIST="$RUNNER_TEMP/mavenmcp/dist"
+          VERSION="$DIST/WitchOne-1.8.9"
+
+          echo "========== CHECKING BUILD OUTPUTS =========="
+
+          REQUIRED_OUTPUTS=(
+            "$VERSION/WitchOne-1.8.9.json"
+            "$VERSION/WitchOne-1.8.9.jar"
+            "$VERSION/WitchOne_app.jar"
+            "$VERSION/README-INSTALL.txt"
+            "$DIST/WitchOne-Client-V1.zip"
+          )
+
+          for file in "${REQUIRED_OUTPUTS[@]}"; do
+            if [ ! -s "$file" ]; then
+              echo "::error::Missing or empty output: $file"
+
+              echo "========== AVAILABLE FILES =========="
+
+              find "$DIST" -maxdepth 5 -type f || true
+
+              exit 1
+            fi
+
+            echo "OK: $file"
+          done
+
+          echo ""
+          echo "========== VALIDATING JSON =========="
+
+          python -m json.tool \
+            "$VERSION/WitchOne-1.8.9.json" \
+            > /dev/null
+
+          echo "JSON validation successful."
+
+          echo ""
+          echo "========== VALIDATING VERSION JAR =========="
+
+          unzip -t "$VERSION/WitchOne-1.8.9.jar"
+
+          echo ""
+          echo "========== VALIDATING APP JAR =========="
+
+          unzip -t "$VERSION/WitchOne_app.jar"
+
+          echo ""
+          echo "========== VALIDATING ZIP =========="
+
+          unzip -t "$DIST/WitchOne-Client-V1.zip"
+
+          echo ""
+          echo "ALL OUTPUT CHECKS PASSED!"
+
+      # 11. Upload final client ZIP
+      - name: Upload WitchOne Client V1
         uses: actions/upload-artifact@v4
         with:
-          name: WitchOne-Client-v1
-          path: source/build/libs/witchone-client-*.jar
+          name: WitchOne-Client-V1
+          path: ${{ runner.temp }}/mavenmcp/dist/WitchOne-Client-V1.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+      # 12. Upload standalone JARs
+      - name: Upload WitchOne JAR Files
+        uses: actions/upload-artifact@v4
+        with:
+          name: WitchOne-Standalone-JARs
+          path: |
+            ${{ runner.temp }}/mavenmcp/dist/WitchOne-1.8.9/WitchOne-1.8.9.jar
+            ${{ runner.temp }}/mavenmcp/dist/WitchOne-1.8.9/WitchOne_app.jar
           if-no-files-found: error
           retention-days: 30
+
+      # 13. Upload version metadata
+      - name: Upload WitchOne Metadata
+        uses: actions/upload-artifact@v4
+        with:
+          name: WitchOne-Version-Metadata
+          path: |
+            ${{ runner.temp }}/mavenmcp/dist/WitchOne-1.8.9/WitchOne-1.8.9.json
+            ${{ runner.temp }}/mavenmcp/dist/WitchOne-1.8.9/README-INSTALL.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      # 14. Save Maven build log
+      - name: Upload Maven Build Log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: WitchOne-Maven-Build-Log
+          path: ${{ runner.temp }}/maven-build.log
+          if-no-files-found: ignore
+          retention-days: 7
