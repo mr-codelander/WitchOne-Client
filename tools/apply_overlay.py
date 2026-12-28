@@ -119,6 +119,11 @@ def main():
     inject_at_end(gui_ingame, "void renderGameOverlay(float partialTicks)",
                   "witchone.core.WitchOneClient.renderHud(partialTicks);")
     entity_renderer = java_root / "net/minecraft/client/renderer/EntityRenderer.java"
+    # The vanilla hurt-camera transform is skipped only when the user enables the module.
+    inject_at_start(
+        entity_renderer, "void hurtCameraEffect(float partialTicks)",
+        "if (witchone.core.WitchOneClient.cancelHurtCamera()) return;"
+    )
     # Blend the previous world frame before first-person hand and HUD rendering,
     # preventing blur trails on chat, menus, and the client's HUD widgets.
     inject_at_end(entity_renderer, "void renderWorld(float partialTicks, long finishTimeNano)",
