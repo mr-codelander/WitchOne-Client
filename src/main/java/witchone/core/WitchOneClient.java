@@ -45,6 +45,7 @@ public final class WitchOneClient {
         MODULES.add(new ClientModule("Fullbright", "Maximum world brightness", true, false));
         MODULES.add(new ClientModule("Freecam", "Local detached camera", true, false));
         MODULES.add(new ClientModule("Hit Color", "Custom hurt tint", false, false));
+        MODULES.add(new ClientModule("Hurt Camera", "Disable the vanilla damage camera effect", true, true));
         MODULES.add(new ClientModule("Hit Delay Fix", "Reduce local click delay", true, false));
         MODULES.add(new ClientModule("Fast Placement", "Reduce local right-click delay", true, false));
         MODULES.add(new ClientModule("Keystrokes", "WASD, jump and mouse display", true, true));
@@ -62,6 +63,7 @@ public final class WitchOneClient {
 
     public static List<ClientModule> getModules() { return Collections.unmodifiableList(MODULES); }
     public static WitchOneHud getHud() { return HUD; }
+    public static boolean cancelHurtCamera() { return enabled("Hurt Camera"); }
     public static boolean enabled(String name) {
         for (ClientModule module : MODULES) if (module.getName().equals(name)) return module.isEnabled();
         return false;
@@ -299,6 +301,7 @@ public final class WitchOneClient {
         for (witchone.hud.HudElement element : HUD.elements()) {
             properties.setProperty("hud." + element.id + ".x", Integer.toString(element.x));
             properties.setProperty("hud." + element.id + ".y", Integer.toString(element.y));
+            properties.setProperty("hud." + element.id + ".background", Boolean.toString(element.background));
         }
         FileOutputStream out = null;
         try {
@@ -325,6 +328,7 @@ public final class WitchOneClient {
             for (witchone.hud.HudElement element : HUD.elements()) {
                 element.x = integer(properties, "hud." + element.id + ".x", element.x);
                 element.y = integer(properties, "hud." + element.id + ".y", element.y);
+                element.background = Boolean.parseBoolean(properties.getProperty("hud." + element.id + ".background", "false"));
             }
         } catch (Exception ex) {
             System.err.println("[WitchOne] Could not load settings: " + ex.getMessage());
