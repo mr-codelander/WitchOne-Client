@@ -35,7 +35,7 @@ public final class WitchOneHud {
 
     private void key(Minecraft mc, String text, int x, int y, boolean down) { key(mc, text, x, y, down, 26); }
     private void key(Minecraft mc, String text, int x, int y, boolean down, int width) {
-        Gui.drawRect(x, y, x + width, y + 24, down ? 0xD06B20A8 : 0xA51A1026);
+        if (keys.background) Gui.drawRect(x, y, x + width, y + 24, down ? 0xD06B20A8 : 0xA51A1026);
         Gui.drawRect(x, y, x + width, y + 1, 0xFF9C4BDF);
         mc.fontRendererObj.drawStringWithShadow(text,
                 x + (width - mc.fontRendererObj.getStringWidth(text)) / 2.0F,
@@ -44,7 +44,7 @@ public final class WitchOneHud {
 
     private void drawInfo(Minecraft mc) {
         int x = info.x, y = info.y;
-        Gui.drawRect(x - 4, y - 3, x + info.width, y + info.height, 0xA51A1026);
+        if (info.background) Gui.drawRect(x - 4, y - 3, x + info.width, y + info.height, 0xA51A1026);
         int row = 0;
         if (WitchOneClient.enabled("FPS")) {
             mc.fontRendererObj.drawStringWithShadow("FPS: " + Minecraft.getDebugFPS(), x, y + row * 12, 0xFFFFFF); row++;
@@ -69,7 +69,7 @@ public final class WitchOneHud {
         if (mc.thePlayer == null || mc.theWorld == null) return;
         int x = radar.x;
         int y = radar.y;
-        Gui.drawRect(x, y, x + radar.width, y + radar.height, 0xA51A1026);
+        if (radar.background) Gui.drawRect(x, y, x + radar.width, y + radar.height, 0xA51A1026);
         Gui.drawRect(x, y, x + radar.width, y + 1, 0xFF9C4BDF);
         int cx = x + radar.width / 2, cy = y + radar.height / 2;
         Gui.drawRect(cx - 2, cy - 2, cx + 3, cy + 3, 0xFFFFFFFF);
