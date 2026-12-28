@@ -4,42 +4,69 @@ import java.io.IOException;
 import java.util.List;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiScreen;
+import org.lwjgl.input.Mouse;
 import witchone.core.ClientModule;
 import witchone.core.WitchOneClient;
 
+/** Scrollable module list. Left click toggles a module. */
 public final class WitchOneClickGui extends GuiScreen {
+    private int scroll;
+
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         this.drawDefaultBackground();
-        int x = this.width / 2 - 170, y = 30, w = 340;
-        Gui.drawRect(x, y, x + w, this.height - 26, 0xEE10091B);
+        int x = this.width / 2 - 180, y = 24, w = 360, bottom = this.height - 28;
+        Gui.drawRect(x, y, x + w, bottom, 0xEE10091B);
         Gui.drawRect(x, y, x + w, y + 2, 0xFF9B42D8);
-        this.drawCenteredString(this.fontRendererObj, "WITCHONE  |  CLICKGUI", this.width / 2, y + 12, 0xFFE0FF);
+        this.drawCenteredString(this.fontRendererObj, "WITCHONE  |  MODULES", this.width / 2, y + 10, 0xFFE0C8FF);
+        int top = y + 32, rowHeight = 24;
         List<ClientModule> modules = WitchOneClient.getModules();
-        int rowY = y + 38;
-        for (int i = 0; i < modules.size(); i++) {
+        int visible = Math.max(0, (bottom - top - 20) / rowHeight);
+        int maxScroll = Math.max(0, modules.size() - visible);
+        scroll = Math.max(0, Math.min(scroll, maxScroll));
+        Gui.drawRect(x + 8, top, x + w - 8, bottom - 18, 0x66170D22);
+        this.fontRendererObj.drawStringWithShadow("LEFT CLICK: TOGGLE    MOUSE WHEEL: SCROLL", x + 14, bottom - 14, 0xFFB88BDA);
+        int oldScissorX = 0;
+        net.minecraft.client.gui.ScaledResolution sr = new net.minecraft.client.gui.ScaledResolution(mc);
+        int scale = sr.getScaleFactor();
+        org.lwjgl.opengl.GL11.glEnable(org.lwjgl.opengl.GL11.GL_SCISSOR_TEST);
+        org.lwjgl.opengl.GL11.glScissor((x + 8) * scale, (this.height - (bottom - 18)) * scale,
+                (w - 16) * scale, (bottom - 18 - top) * scale);
+        for (int i = scroll; i < modules.size() && i < scroll + visible + 1; i++) {
             ClientModule module = modules.get(i);
-            int color = !module.isImplemented() ? 0xFF777777 : (module.isEnabled() ? 0xFFD59BFF : 0xFFEEEEEE);
-            Gui.drawRect(x + 12, rowY + i * 22, x + w - 12, rowY + i * 22 + 19,
+            int rowY = top + (i - scroll) * rowHeight;
+            int color = !module.isImplemented() ? 0xFF888888 : (module.isEnabled() ? 0xFFD59BFF : 0xFFEEEEEE);
+            Gui.drawRect(x + 12, rowY, x + w - 12, rowY + 21,
                     module.isEnabled() ? 0xAA4B176F : 0x8830203A);
             String state = !module.isImplemented() ? "PLANNED" : (module.isEnabled() ? "ON" : "OFF");
-            this.fontRendererObj.drawStringWithShadow(module.getName(), x + 22, rowY + i * 22 + 5, color);
-            this.fontRendererObj.drawStringWithShadow(state, x + w - 70, rowY + i * 22 + 5, color);
+            this.fontRendererObj.drawStringWithShadow(module.getName(), x + 22, rowY + 6, color);
+            this.fontRendererObj.drawStringWithShadow(state, x + w - 78, rowY + 6, color);
         }
-        this.drawCenteredString(this.fontRendererObj, "Right Shift / ESC: close", this.width / 2, this.height - 18, 0xFFB88BDA);
+        org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_SCISSOR_TEST);
         super.drawScreen(mouseX, mouseY, partialTicks);
+    }
+
+    @Override
+    public void handleMouseInput() throws IOException {
+        super.handleMouseInput();
+        int wheel = Mouse.getEventDWheel();
+        if (wheel != 0) scroll = Math.max(0, scroll + (wheel > 0 ? -1 : 1));
     }
 
     @Override
     protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
         if (mouseButton == 0) {
-            int x = this.width / 2 - 170, rowY = 30 + 38;
-            int index = (mouseY - rowY) / 22;
-            if (mouseX >= x + 12 && mouseX <= x + 328 && mouseY >= rowY
-                    && index >= 0 && index < WitchOneClient.getModules().size()) {
+            int x = this.width / 2 - 180, top = 24 + 32, bottom = this.height - 28 - 18;
+            int rowHeight = 24;
+            int visible = Math.max(0, (bottom - top) / rowHeight);
+            int index = scroll + (mouseY - top) / rowHeight;
+            if (mouseX >= x + 12 && mouseX <= x + 348 && mouseY >= top && mouseY < bottom
+                    && index >= scroll && index < WitchOneClient.getModules().size() && index < scroll + visible + 1) {
                 ClientModule module = WitchOneClient.getModules().get(index);
-                module.toggle();
-                WitchOneClient.save();
+                if (module.isImplemented()) {
+                    module.toggle();
+                    WitchOneClient.save();
+                }
                 return;
             }
         }
