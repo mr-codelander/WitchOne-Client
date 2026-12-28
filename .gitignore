@@ -1,8 +1,0 @@
-.build/
-dist/
-target/
-*.class
-*.log
-.idea/
-.vscode/
-__pycache__/
