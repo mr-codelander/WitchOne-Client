@@ -14,26 +14,32 @@ public final class WitchOneEditHud extends GuiScreen {
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         this.drawDefaultBackground();
         for (HudElement element : WitchOneClient.getHud().elements()) {
-            Gui.drawRect(element.x, element.y, element.x + element.width,
-                    element.y + element.height, 0x553F1762);
+            int fill = element.background ? 0xAA1A1026 : 0x00000000;
+            if (element.background) Gui.drawRect(element.x, element.y, element.x + element.width,
+                    element.y + element.height, fill);
             Gui.drawRect(element.x, element.y, element.x + element.width,
                     element.y + 1, 0xFFFF70F2);
-            this.fontRendererObj.drawStringWithShadow(element.title,
+            this.fontRendererObj.drawStringWithShadow(element.title + (element.background ? " [BG]" : " [NO BG]"),
                     element.x + 5, element.y + 5, 0xFFFFFFFF);
         }
-        this.drawCenteredString(this.fontRendererObj, "DRAG HUD ELEMENTS  |  ESC TO SAVE",
+        this.drawCenteredString(this.fontRendererObj, "DRAG: MOVE    RIGHT CLICK: BACKGROUND ON/OFF    ESC: SAVE",
                 this.width / 2, this.height - 18, 0xFFD5A5FF);
         super.drawScreen(mouseX, mouseY, partialTicks);
     }
 
     @Override
     protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
-        if (mouseButton == 0) {
-            HudElement[] elements = WitchOneClient.getHud().elements();
-            for (int i = elements.length - 1; i >= 0; i--) {
-                HudElement element = elements[i];
-                if (mouseX >= element.x && mouseX <= element.x + element.width
-                        && mouseY >= element.y && mouseY <= element.y + element.height) {
+        HudElement[] elements = WitchOneClient.getHud().elements();
+        for (int i = elements.length - 1; i >= 0; i--) {
+            HudElement element = elements[i];
+            if (mouseX >= element.x && mouseX <= element.x + element.width
+                    && mouseY >= element.y && mouseY <= element.y + element.height) {
+                if (mouseButton == 1) {
+                    element.background = !element.background;
+                    WitchOneClient.save();
+                    return;
+                }
+                if (mouseButton == 0) {
                     dragging = element;
                     dragOffsetX = mouseX - element.x;
                     dragOffsetY = mouseY - element.y;
